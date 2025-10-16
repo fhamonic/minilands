@@ -1,8 +1,10 @@
 import os
+import subprocess
 import threading
 import time
 from tkinter import Tk, Label, Button, Entry, StringVar, filedialog
 from picamera2 import Picamera2, Preview
+
 
 class TimelapseApp:
     def __init__(self, master):
@@ -22,25 +24,46 @@ class TimelapseApp:
 
         # GUI Layout
         Label(master, text="Save Folder:").grid(row=0, column=0, padx=5, pady=5)
-        Label(master, textvariable=self.folder_path, width=40, anchor="w", relief="sunken").grid(row=0, column=1, padx=5)
-        Button(master, text="Browse", command=self.select_folder).grid(row=0, column=2, padx=5)
+        Label(
+            master, textvariable=self.folder_path, width=40, anchor="w", relief="sunken"
+        ).grid(row=0, column=1, padx=5)
+        Button(master, text="Browse", command=self.select_folder).grid(
+            row=0, column=2, padx=5
+        )
 
         Label(master, text="Interval (seconds):").grid(row=1, column=0, padx=5, pady=5)
-        Entry(master, textvariable=self.interval, width=10).grid(row=1, column=1, sticky="w", padx=5)
+        Entry(master, textvariable=self.interval, width=10).grid(
+            row=1, column=1, sticky="w", padx=5
+        )
 
-        self.start_button = Button(master, text="Start Timelapse", command=self.start_timelapse)
+        self.start_button = Button(
+            master, text="Start Timelapse", command=self.start_timelapse
+        )
         self.start_button.grid(row=2, column=0, padx=5, pady=10)
 
-        self.stop_button = Button(master, text="Stop Timelapse", command=self.stop_timelapse, state="disabled")
+        self.stop_button = Button(
+            master, text="Stop Timelapse", command=self.stop_timelapse, state="disabled"
+        )
         self.stop_button.grid(row=2, column=1, padx=5, pady=10)
 
         self.status_label = Label(master, text="Status: Idle", fg="blue")
         self.status_label.grid(row=3, column=0, columnspan=3, pady=5)
 
     def select_folder(self):
-        folder_selected = filedialog.askdirectory()
-        if folder_selected:
-            self.folder_path.set(folder_selected)
+        result = subprocess.run(
+            [
+                "zenity",
+                "--file-selection",
+                "--directory",
+                "--title=Select or Create Folder",
+            ],
+            capture_output=True,
+            text=True,
+        )
+        folder = result.stdout.strip()
+        if folder:
+            os.makedirs(folder, exist_ok=True)
+            self.folder_path.set(folder)
 
     def start_timelapse(self):
         if not self.folder_path.get():
@@ -81,6 +104,7 @@ class TimelapseApp:
         self.picam2.stop_preview()
         self.picam2.stop()
         self.master.destroy()
+
 
 if __name__ == "__main__":
     root = Tk()
