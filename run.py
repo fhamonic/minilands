@@ -87,7 +87,7 @@ class TimelapseApp:
     def capture_loop(self, interval):
         counter = 0
         while self.running:
-            filename = os.path.join(self.folder_path.get(), f"img_{counter:04d}.jpg")
+            filename = os.path.join(self.folder_path.get(), f"{counter:08d}.jpg")
             self.picam2.capture_file(filename)
             print(f"Captured {filename}")
             counter += 1
