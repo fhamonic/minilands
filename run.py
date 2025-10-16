@@ -13,7 +13,7 @@ class TimelapseApp:
 
         # Initialize camera
         self.picam2 = Picamera2()
-        self.picam2.start_preview(Preview.QTGL)
+        self.picam2.start_preview(Preview.QT)
         self.picam2.start()
 
         # Variables
