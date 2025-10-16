@@ -2,7 +2,8 @@ import os
 import subprocess
 import threading
 import time
-from tkinter import Tk, Label, Button, Entry, StringVar, filedialog
+import traceback
+from tkinter import Tk, Label, Button, Entry, StringVar
 from picamera2 import Picamera2, Preview
 
 
@@ -12,15 +13,21 @@ class TimelapseApp:
         master.title("Raspberry Pi Timelapse")
 
         # Initialize camera
-        self.picam2 = Picamera2()
-        self.picam2.start_preview(Preview.QT)
-        self.picam2.start()
+        try:
+            self.picam2 = Picamera2()
+            self.picam2.start_preview(Preview.QT)
+            self.picam2.start()
+        except Exception as e:
+            print("Camera initialization failed:", e)
+            traceback.print_exc()
+            self.picam2 = None
 
         # Variables
         self.folder_path = StringVar()
         self.interval = StringVar(value="5")  # Default 5 seconds
         self.running = False
         self.thread = None
+        self.preview_active = True
 
         # GUI Layout
         Label(master, text="Save Folder:").grid(row=0, column=0, padx=5, pady=5)
@@ -50,6 +57,7 @@ class TimelapseApp:
         self.status_label.grid(row=3, column=0, columnspan=3, pady=5)
 
     def select_folder(self):
+        # Zenity is used for folder selection
         result = subprocess.run(
             [
                 "zenity",
@@ -66,6 +74,10 @@ class TimelapseApp:
             self.folder_path.set(folder)
 
     def start_timelapse(self):
+        if not self.picam2:
+            self.status_label.config(text="Status: Camera not initialized", fg="red")
+            return
+
         if not self.folder_path.get():
             self.status_label.config(text="Status: Please select a folder", fg="red")
             return
@@ -76,22 +88,37 @@ class TimelapseApp:
             self.status_label.config(text="Status: Invalid interval", fg="red")
             return
 
+        if interval <= 0:
+            self.status_label.config(text="Status: Interval must be > 0", fg="red")
+            return
+
         self.running = True
         self.start_button.config(state="disabled")
         self.stop_button.config(state="normal")
         self.status_label.config(text="Status: Timelapse running...", fg="green")
 
         self.thread = threading.Thread(target=self.capture_loop, args=(interval,))
+        self.thread.daemon = True  # Ensure thread ends with program
         self.thread.start()
 
     def capture_loop(self, interval):
         counter = 0
         while self.running:
-            filename = os.path.join(self.folder_path.get(), f"{counter:08d}.jpg")
-            self.picam2.capture_file(filename)
-            print(f"Captured {filename}")
-            counter += 1
-            time.sleep(interval)
+            try:
+                filename = os.path.join(self.folder_path.get(), f"{counter:08d}.jpg")
+                if self.picam2:
+                    self.picam2.capture_file(filename)
+                    print(f"Captured {filename}")
+                else:
+                    print("Camera not available — skipping capture.")
+                counter += 1
+                time.sleep(interval)
+            except Exception as e:
+                print("Error during capture:", e)
+                traceback.print_exc()
+                self.running = False
+                break
+
         self.status_label.config(text="Status: Timelapse stopped", fg="blue")
 
     def stop_timelapse(self):
@@ -100,9 +127,22 @@ class TimelapseApp:
         self.stop_button.config(state="disabled")
 
     def on_close(self):
+        print("Closing application...")
         self.stop_timelapse()
-        self.picam2.stop_preview()
-        self.picam2.stop()
+
+        # Stop camera preview safely
+        try:
+            if self.picam2:
+                self.picam2.stop_preview()
+                self.picam2.stop()
+        except Exception as e:
+            print("Error stopping camera:", e)
+
+        # Wait for thread to finish cleanly
+        if self.thread and self.thread.is_alive():
+            self.running = False
+            self.thread.join(timeout=2)
+
         self.master.destroy()
 
 
